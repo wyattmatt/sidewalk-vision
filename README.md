@@ -49,6 +49,11 @@ Local webcam
     -> annotated live preview for human review
 ```
 
+The TrackTrack Kalman prediction uses the elapsed time between processed frames,
+scaled by the webcam's reported frame rate. If the webcam does not report a
+valid frame rate, the app uses a 30 FPS reference and displays that fallback in
+its status message.
+
 The polygon is stored as normalized coordinates in `sidewalk_zone.json` next to
 the application script. The timer starts when a tracked vehicle is first observed
 inside the polygon. The app does **not** measure whether the vehicle is stationary:
@@ -62,7 +67,10 @@ Track IDs may also change when objects are occluded or tracking is lost.
 ├── .gitignore
 ├── README.md
 ├── requirements.txt
+├── kalman_tracking.py
 ├── webcam_detection.py
+├── tests/
+│   └── test_kalman_tracking.py
 ├── sidewalk_zone.json  # local camera configuration; generated/saved by the app
 └── yolov8n.pt          # local model weights; obtained separately
 ```

@@ -13,6 +13,12 @@ import numpy as np
 from PIL import Image, ImageTk
 from ultralytics import YOLO
 
+from kalman_tracking import (
+    DEFAULT_REFERENCE_FPS,
+    register_time_aware_tracker,
+    set_tracking_frame_timestamp,
+)
+
 
 TARGET_CLASS_ALIASES = {
     "person": {"person"},
@@ -546,11 +552,24 @@ class WebcamDetectionApp:
                     "Coba indeks lain atau periksa izin kamera."
                 )
 
+            reference_fps = camera.get(cv2.CAP_PROP_FPS)
+            using_default_reference_fps = (
+                not math.isfinite(reference_fps) or reference_fps <= 0
+            )
+            if using_default_reference_fps:
+                reference_fps = DEFAULT_REFERENCE_FPS
+            register_time_aware_tracker(reference_fps)
+
             missing_targets = initial_settings["targets"] - set(target_for_class.values())
             status = (
                 "Deteksi berjalan. Filter/confidence berlaku langsung; "
                 "kamera dan model berlaku saat Mulai berikutnya."
             )
+            if using_default_reference_fps:
+                status += (
+                    f" FPS webcam tidak tersedia; Kalman memakai referensi "
+                    f"{DEFAULT_REFERENCE_FPS:.0f} FPS."
+                )
             if len(self.zone_points) < 3:
                 status += " Gambar dan simpan poligon trotoar untuk mengaktifkan indikasi parkir."
             if missing_targets:
@@ -570,6 +589,7 @@ class WebcamDetectionApp:
                 success, frame = camera.read()
                 if not success:
                     raise RuntimeError("Tidak bisa membaca gambar dari webcam.")
+                frame_timestamp = time.monotonic()
 
                 with self.settings_lock:
                     settings = self.settings.copy()
@@ -582,6 +602,7 @@ class WebcamDetectionApp:
                 if not active_class_ids:
                     self._put_latest_frame((frame, 0.0, 0, 0))
                     continue
+                set_tracking_frame_timestamp(frame_timestamp)
                 result = model.track(
                     frame,
                     conf=settings["confidence"],
@@ -589,6 +610,7 @@ class WebcamDetectionApp:
                     imgsz=settings["imgsz"],
                     classes=active_class_ids,
                     persist=True,
+                    tracker="tracktrack.yaml",
                     verbose=False,
                 )[0]
                 annotated = result.plot(
